@@ -1,0 +1,32 @@
+# 客户原始资料
+customer-data/
+prompt.txt
+
+# 本地配置与敏感信息（Webhook URL、AWS profile 等）
+poc/config.env
+*.env
+!*.env.example
+.wecom_webhook
+.env*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# 构建产物与运行输出
+*.zip
+*.log
+out.json
+response.json
+
+# 编辑器 / 系统文件
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Claude Code 本地设置
+.claude/settings.local.json

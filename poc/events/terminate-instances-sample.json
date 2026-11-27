@@ -1,0 +1,53 @@
+{
+  "version": "0",
+  "id": "__EVENT_ID__",
+  "detail-type": "AWS API Call via CloudTrail",
+  "source": "aws.ec2",
+  "account": "__ACCOUNT_ID__",
+  "time": "__EVENT_TIME__",
+  "region": "__REGION__",
+  "resources": [],
+  "detail": {
+    "eventVersion": "1.10",
+    "userIdentity": {
+      "type": "AssumedRole",
+      "principalId": "AROAEXAMPLEID:poc-tester",
+      "arn": "arn:aws:sts::__ACCOUNT_ID__:assumed-role/PocTesterRole/poc-tester",
+      "accountId": "__ACCOUNT_ID__",
+      "accessKeyId": "ASIAEXAMPLEKEY",
+      "sessionContext": {
+        "sessionIssuer": {
+          "type": "Role",
+          "arn": "arn:aws:iam::__ACCOUNT_ID__:role/PocTesterRole",
+          "userName": "PocTesterRole"
+        }
+      }
+    },
+    "eventTime": "__EVENT_TIME__",
+    "eventSource": "ec2.amazonaws.com",
+    "eventName": "TerminateInstances",
+    "awsRegion": "__REGION__",
+    "sourceIPAddress": "203.0.113.10",
+    "userAgent": "aws-cli/2.x Python/3.x [SAMPLE EVENT - 测试消息]",
+    "requestParameters": {
+      "instancesSet": { "items": [{ "instanceId": "i-0123456789abcdef0" }] }
+    },
+    "responseElements": {
+      "instancesSet": {
+        "items": [
+          {
+            "instanceId": "i-0123456789abcdef0",
+            "currentState": { "code": 32, "name": "shutting-down" },
+            "previousState": { "code": 16, "name": "running" }
+          }
+        ]
+      }
+    },
+    "eventID": "__EVENT_ID__",
+    "readOnly": false,
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "__ACCOUNT_ID__",
+    "eventCategory": "Management"
+  }
+}
