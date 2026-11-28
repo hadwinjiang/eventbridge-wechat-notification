@@ -62,7 +62,7 @@ if [[ -z "${WECOM_WEBHOOK_URL:-}" ]]; then
   if [[ -n "$WECOM_WEBHOOK_URL" ]]; then
     ok "沿用 Lambda 上已有的 Webhook"
   else
-    read -r -s -p "请输入企业微信群机器人 Webhook URL: " WECOM_WEBHOOK_URL; echo
+    read -r -p "请输入企业微信群机器人 Webhook URL: " WECOM_WEBHOOK_URL
   fi
 fi
 [[ "$WECOM_WEBHOOK_URL" == https://qyapi.weixin.qq.com/cgi-bin/webhook/send\?key=* ]] \
