@@ -2,6 +2,45 @@
 
 通过 CloudTrail + EventBridge 捕获 AWS 高危操作，由 Lambda 推送到企业微信群机器人；投递失败的事件进入 SQS 死信队列。当前 POC 场景：**EC2 TerminateInstances**，部署区域 **eu-central-1**。
 
+## 架构
+
+```mermaid
+flowchart LR
+    OP["👤 运维人员 / 程序<br/>（控制台 · CLI · SDK · Terraform）"]
+
+    subgraph AWS["AWS 账号 · eu-central-1（法兰克福）"]
+        direction LR
+        EC2["Amazon EC2<br/>TerminateInstances"]
+        CT["AWS CloudTrail<br/>Trail（logging）"]
+        EB["Amazon EventBridge<br/>default 总线<br/>规则：high-risk-ops-ec2-terminate-instances"]
+        L["AWS Lambda<br/>high-risk-ops-notifier<br/>Python 3.13 · arm64"]
+        DLQ[("Amazon SQS<br/>死信队列<br/>high-risk-ops-notifier-dlq")]
+        CW["CloudWatch Logs<br/>/aws/lambda/high-risk-ops-notifier"]
+        IAM["IAM Role<br/>只能写日志 + 写 DLQ"]
+    end
+
+    WX["💬 企业微信群机器人<br/>qyapi.weixin.qq.com"]
+
+    OP -- "① API 调用" --> EC2
+    EC2 -. "② 记录管理事件" .-> CT
+    CT -- "③ AWS API Call via CloudTrail" --> EB
+    EB -- "④ 匹配成功的调用<br/>异步调用（目标重试 4 次）" --> L
+    L -- "⑤ HTTPS POST markdown 消息" --> WX
+    L -. "发送失败：重试 2 次后<br/>OnFailure destination" .-> DLQ
+    EB -. "无法调用 Lambda 时<br/>DeadLetterConfig" .-> DLQ
+    L --- CW
+    IAM -. "执行角色" .- L
+```
+
+| 序号 | 环节 | 说明 |
+|---|---|---|
+| ① | 运维人员终止 EC2 实例 | 任何方式的调用都会被记录：控制台、CLI、SDK、Terraform |
+| ② | CloudTrail 记录事件 | 前提：账号中有处于 logging 状态的 Trail |
+| ③ | 事件进入 EventBridge | 投递到同区域的 default 总线 |
+| ④ | 规则匹配并调用 Lambda | 只匹配执行成功的调用（`errorCode` 不存在）；实测从终止到 Lambda 收到事件只需几秒 |
+| ⑤ | Lambda 推送企微消息 | 消息包含操作人、AK、来源 IP、北京时间、实例 ID 与状态、CloudTrail 链接；Auto Scaling 自动缩容不推送 |
+| 失败兜底 | 失败事件进入 DLQ | 企微报错或超时：首次执行后自动重试 2 次（约 3 分钟），仍失败就进入 DLQ。EventBridge 调不到 Lambda 时（如权限被删）也进入同一个 DLQ |
+
 ## 文档
 
 | 文档 | 读者 | 内容 |
