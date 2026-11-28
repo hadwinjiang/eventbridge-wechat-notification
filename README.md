@@ -10,18 +10,16 @@
 | [02-POC部署指南-TerminateInstances](docs/02-POC部署指南-TerminateInstances.md) | 方案 / 审核 | 架构、前置条件、权限、故障排查、扩展路线 |
 | [03-实施手册](docs/03-实施手册.md) | **实施人员** | 预检 → 部署 → 验证 → 验收 → 回滚，按步骤执行 |
 
-## 快速开始
+## 部署方式
+
+**推荐：按《[03-实施手册](docs/03-实施手册.md)》逐条执行 AWS CLI 命令**（§3 设置变量 → §4 预检 → §5.1~5.8 部署 → §6 验证 → §9 回滚）。每一步都有验证命令和预期输出，出错时能直接定位到具体步骤。
 
 ```bash
 git clone https://github.com/hadwinjiang/eventbridge-wechat-notification.git
 cd eventbridge-wechat-notification/poc
-cp config.env.example config.env     # 设置 AWS_PROFILE 等
-read -r -s -p "Webhook: " WECOM_WEBHOOK_URL; echo; export WECOM_WEBHOOK_URL
-./scripts/deploy.sh && unset WECOM_WEBHOOK_URL
-./scripts/test.sh invoke             # 企微群应收到样例告警
-./scripts/test.sh e2e                # 真实终止一台测试实例
-./scripts/test.sh verify <instance-id>
-./scripts/destroy.sh                 # 清理
+# 然后按 docs/03-实施手册.md 执行
 ```
 
-只依赖 AWS CLI v2、jq、zip、bash，不依赖 SAM 或 CloudFormation。
+可选：熟悉流程后，可以用 `poc/scripts/deploy.sh` / `test.sh` / `destroy.sh` 快速重建或清理环境（步骤与手册 §5 一一对应）。
+
+只依赖 AWS CLI v2、jq（≥1.6）、zip、bash，不依赖 SAM 或 CloudFormation。
