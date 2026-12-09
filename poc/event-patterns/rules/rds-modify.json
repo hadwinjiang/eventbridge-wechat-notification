@@ -1,0 +1,24 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["rds.amazonaws.com"],
+    "eventName": ["ModifyDBInstance", "ModifyDBCluster"],
+    "requestParameters": {
+      "$or": [
+        { "dBInstanceClass": [{ "exists": true }] },
+        { "dBClusterInstanceClass": [{ "exists": true }] },
+        { "allocatedStorage": [{ "exists": true }] },
+        { "iops": [{ "exists": true }] },
+        { "storageType": [{ "exists": true }] },
+        { "multiAZ": [{ "exists": true }] },
+        { "vpcSecurityGroupIds": [{ "exists": true }] },
+        { "publiclyAccessible": [{ "exists": true }] },
+        { "deletionProtection": [{ "exists": true }] },
+        { "engineVersion": [{ "exists": true }] },
+        { "serverlessV2ScalingConfiguration": { "minCapacity": [{ "exists": true }] } },
+        { "serverlessV2ScalingConfiguration": { "maxCapacity": [{ "exists": true }] } }
+      ]
+    },
+    "errorCode": [{ "exists": false }]
+  }
+}

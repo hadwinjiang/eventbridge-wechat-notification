@@ -1,0 +1,30 @@
+{
+  "_comment": "规则清单。rule = EventBridge 规则名后缀（完整名 <PREFIX>-<rule>）；origin = 事件落点区域，REGIONAL 表示资源所在区域（部署区域 + 其他在用区域）；state = 初始状态；docs = 对应 docs/01、docs/04 章节",
+  "rules": [
+    {"rule": "ec2-resource-release",  "file": "rules/ec2-resource-release.json",  "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.1; 04 §1.1"},
+    {"rule": "other-resource-release","file": "rules/other-resource-release.json","origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.1"},
+    {"rule": "ec2-security-group",    "file": "rules/ec2-security-group.json",    "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.2; 04 §1 #4-5, §2 #17"},
+    {"rule": "elb",                   "file": "rules/elb.json",                   "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.1, §2.3"},
+    {"rule": "s3-bucket",             "file": "rules/s3-bucket.json",             "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.1, §2.4, §2.6"},
+    {"rule": "s3-object-data",        "file": "rules/s3-object-data.json",        "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.5, §2.6", "prerequisite": "Trail 开启 S3 数据事件（只选核心桶）"},
+    {"rule": "ec2-vpc-endpoint",      "file": "rules/ec2-vpc-endpoint.json",      "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.8"},
+    {"rule": "bandwidth",             "file": "rules/bandwidth.json",             "origin": ["REGIONAL"],  "state": "DISABLED", "docs": "01 §2.9", "pending": "带宽口径待确认"},
+    {"rule": "globalaccelerator",     "file": "rules/globalaccelerator.json",     "origin": ["us-west-2"], "state": "DISABLED", "docs": "01 §2.9", "pending": "带宽口径待确认"},
+    {"rule": "wafv2",                 "file": "rules/wafv2.json",                 "origin": ["REGIONAL", "us-east-1"], "state": "ENABLED", "docs": "01 §2.10"},
+    {"rule": "iam",                   "file": "rules/iam.json",                   "origin": ["us-east-1"], "state": "ENABLED",  "docs": "01 §2.12, §2.13; 04 §1 #9-10"},
+    {"rule": "cloudfront",            "file": "rules/cloudfront.json",            "origin": ["us-east-1"], "state": "ENABLED",  "docs": "01 §2.14"},
+    {"rule": "rds-lifecycle",         "file": "rules/rds-lifecycle.json",         "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.1; 04 §2 #16, #19"},
+    {"rule": "rds-modify",            "file": "rules/rds-modify.json",            "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "04 §2 #17-18"},
+    {"rule": "elasticache",           "file": "rules/elasticache.json",           "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.1; 04 §1"},
+    {"rule": "msk",                   "file": "rules/msk.json",                   "origin": ["REGIONAL"],  "state": "DISABLED", "docs": "04 §1", "pending": "是否使用 MSK"},
+    {"rule": "mq",                    "file": "rules/mq.json",                    "origin": ["REGIONAL"],  "state": "DISABLED", "docs": "04 §1", "pending": "是否使用 Amazon MQ"},
+    {"rule": "eks",                   "file": "rules/eks.json",                   "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "01 §2.1; 04 §3"},
+    {"rule": "autoscaling",           "file": "rules/autoscaling.json",           "origin": ["REGIONAL"],  "state": "DISABLED", "docs": "04 §3 #29", "pending": "低风险且噪声大，需先排除 Cluster Autoscaler / Karpenter 角色"},
+    {"rule": "logs",                  "file": "rules/logs.json",                  "origin": ["REGIONAL"],  "state": "ENABLED",  "docs": "04 §5 #39"},
+    {"rule": "bedrock",               "file": "rules/bedrock.json",               "origin": ["REGIONAL"],  "state": "DISABLED", "docs": "04 §4", "pending": "AI 网关实现方式待确认"},
+    {"rule": "apigateway",            "file": "rules/apigateway.json",            "origin": ["REGIONAL"],  "state": "DISABLED", "docs": "04 §4", "pending": "AI 网关实现方式待确认"},
+    {"rule": "guardduty-finding",     "file": "rules/guardduty-finding.json",     "origin": ["REGIONAL"],  "state": "DISABLED", "docs": "01 §3", "prerequisite": "各区域开启 GuardDuty"},
+    {"rule": "securityhub-finding",   "file": "rules/securityhub-finding.json",   "origin": ["REGIONAL"],  "state": "DISABLED", "docs": "01 §3", "prerequisite": "开启 Security Hub"},
+    {"rule": "config-noncompliant",   "file": "rules/config-noncompliant.json",   "origin": ["REGIONAL"],  "state": "DISABLED", "docs": "01 §3", "pending": "自定义安全规则口径待确认"}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["rds.amazonaws.com"],
+    "eventName": ["DeleteDBInstance", "DeleteDBCluster", "DeleteDBSnapshot", "DeleteDBClusterSnapshot", "DeleteGlobalCluster", "RebootDBInstance", "RebootDBCluster", "FailoverDBCluster", "FailoverGlobalCluster", "SwitchoverGlobalCluster", "StopDBInstance", "StopDBCluster"],
+    "errorCode": [{ "exists": false }]
+  }
+}

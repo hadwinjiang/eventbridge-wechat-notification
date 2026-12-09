@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["elasticache.amazonaws.com"],
+    "eventName": ["DeleteCacheCluster", "DeleteReplicationGroup", "DeleteServerlessCache", "RebootCacheCluster", "TestFailover", "ModifyCacheCluster", "ModifyReplicationGroup", "ModifyReplicationGroupShardConfiguration", "IncreaseReplicaCount", "DecreaseReplicaCount", "ModifyServerlessCache", "CreateUser", "ModifyUser", "DeleteUser", "CreateUserGroup", "ModifyUserGroup", "DeleteUserGroup"],
+    "errorCode": [{ "exists": false }]
+  }
+}

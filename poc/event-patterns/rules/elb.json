@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["elasticloadbalancing.amazonaws.com"],
+    "eventName": ["DeleteLoadBalancer", "ModifyLoadBalancerAttributes", "SetSecurityGroups", "SetSubnets", "ModifyListener", "DeleteListener", "CreateRule", "ModifyRule", "DeleteRule", "SetRulePriorities", "ModifyTargetGroup", "ModifyTargetGroupAttributes", "DeleteTargetGroup", "DeregisterTargets", "RemoveListenerCertificates", "DeleteLoadBalancerListeners", "ConfigureHealthCheck", "DeregisterInstancesFromLoadBalancer", "ApplySecurityGroupsToLoadBalancer", "SetLoadBalancerListenerSSLCertificate"],
+    "errorCode": [{ "exists": false }]
+  }
+}

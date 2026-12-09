@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["wafv2.amazonaws.com"],
+    "eventName": ["CreateWebACL", "UpdateWebACL", "DeleteWebACL", "CreateRuleGroup", "UpdateRuleGroup", "DeleteRuleGroup", "CreateIPSet", "UpdateIPSet", "DeleteIPSet", "AssociateWebACL", "DisassociateWebACL"],
+    "errorCode": [{ "exists": false }]
+  }
+}

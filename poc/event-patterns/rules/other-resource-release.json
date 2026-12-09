@@ -1,0 +1,16 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "$or": [
+      { "eventSource": ["ecs.amazonaws.com"], "eventName": ["DeleteCluster", "DeleteService"] },
+      { "eventSource": ["dynamodb.amazonaws.com"], "eventName": ["DeleteTable"] },
+      { "eventSource": ["lambda.amazonaws.com"], "eventName": [{ "prefix": "DeleteFunction" }] },
+      { "eventSource": ["elasticfilesystem.amazonaws.com"], "eventName": ["DeleteFileSystem"] },
+      { "eventSource": ["es.amazonaws.com"], "eventName": ["DeleteDomain"] },
+      { "eventSource": ["redshift.amazonaws.com"], "eventName": ["DeleteCluster"] },
+      { "eventSource": ["cloudformation.amazonaws.com"], "eventName": ["DeleteStack"] },
+      { "eventSource": ["kms.amazonaws.com"], "eventName": ["ScheduleKeyDeletion", "DisableKey"] }
+    ],
+    "errorCode": [{ "exists": false }]
+  }
+}

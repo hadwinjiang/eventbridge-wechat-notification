@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["s3.amazonaws.com"],
+    "eventName": ["DeleteObject", "DeleteObjects", "PutObjectAcl"],
+    "errorCode": [{ "exists": false }]
+  }
+}

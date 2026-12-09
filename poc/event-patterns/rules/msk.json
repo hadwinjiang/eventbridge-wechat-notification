@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["kafka.amazonaws.com"],
+    "eventName": ["DeleteCluster", "RebootBroker", "UpdateBrokerType", "UpdateBrokerCount", "UpdateBrokerStorage", "UpdateClusterConfiguration", "UpdateConnectivity", "UpdateSecurity", "BatchAssociateScramSecret", "BatchDisassociateScramSecret"],
+    "errorCode": [{ "exists": false }]
+  }
+}

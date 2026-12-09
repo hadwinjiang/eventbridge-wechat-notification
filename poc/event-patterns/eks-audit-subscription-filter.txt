@@ -1,0 +1,1 @@
+{ ($.verb = "create" || $.verb = "update" || $.verb = "patch" || $.verb = "delete") && ($.objectRef.resource = "customresourcedefinitions" || $.objectRef.apiGroup = "<cr-api-group>") && $.user.username != "system:*" }

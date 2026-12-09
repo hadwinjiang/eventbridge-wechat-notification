@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["ec2.amazonaws.com"],
+    "eventName": ["TerminateInstances", "StopInstances", "DeleteVolume", "DeleteSnapshot", "DeregisterImage", "ReleaseAddress", "DeleteNatGateway"],
+    "errorCode": [{ "exists": false }]
+  }
+}

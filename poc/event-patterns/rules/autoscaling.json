@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["autoscaling.amazonaws.com"],
+    "eventName": ["UpdateAutoScalingGroup", "SetDesiredCapacity"],
+    "errorCode": [{ "exists": false }]
+  }
+}

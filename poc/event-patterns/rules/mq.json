@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["mq.amazonaws.com"],
+    "eventName": ["DeleteBroker", "RebootBroker", "UpdateBroker", "CreateUser", "UpdateUser", "DeleteUser"],
+    "errorCode": [{ "exists": false }]
+  }
+}

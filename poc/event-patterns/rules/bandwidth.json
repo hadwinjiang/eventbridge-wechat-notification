@@ -1,0 +1,10 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "$or": [
+      { "eventSource": ["ec2.amazonaws.com"], "eventName": ["CreateVpnConnection", "ModifyVpnConnection", "DeleteVpnConnection"] },
+      { "eventSource": ["directconnect.amazonaws.com"], "eventName": ["CreateConnection", "UpdateConnection", "DeleteConnection", "AllocateHostedConnection", "DeleteVirtualInterface", "UpdateVirtualInterfaceAttributes"] }
+    ],
+    "errorCode": [{ "exists": false }]
+  }
+}

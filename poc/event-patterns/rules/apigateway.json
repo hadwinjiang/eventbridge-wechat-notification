@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["apigateway.amazonaws.com"],
+    "eventName": ["CreateDeployment", "UpdateStage", "DeleteStage", "UpdateRestApi", "DeleteRestApi", "UpdateApi", "DeleteApi", "UpdateIntegration", "UpdateRoute", "DeleteRoute"],
+    "errorCode": [{ "exists": false }]
+  }
+}

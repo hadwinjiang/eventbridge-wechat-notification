@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["logs.amazonaws.com"],
+    "eventName": ["PutRetentionPolicy", "DeleteRetentionPolicy", "DeleteLogGroup", "DeleteLogStream"],
+    "errorCode": [{ "exists": false }]
+  }
+}

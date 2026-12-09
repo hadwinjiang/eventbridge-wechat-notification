@@ -1,0 +1,8 @@
+{
+  "detail-type": ["AWS API Call via CloudTrail"],
+  "detail": {
+    "eventSource": ["bedrock.amazonaws.com"],
+    "eventName": ["CreateProvisionedModelThroughput", "UpdateProvisionedModelThroughput", "DeleteProvisionedModelThroughput", "CreateInferenceProfile", "DeleteInferenceProfile", "PutUseCaseForModelAccess", "UpdateGuardrail", "DeleteGuardrail"],
+    "errorCode": [{ "exists": false }]
+  }
+}
