@@ -1,0 +1,11 @@
+{
+  "app": "npx ts-node --prefer-ts-exts bin/app.ts",
+  "watch": { "include": ["bin/**", "lib/**", "../poc/lambda/**", "../poc/event-patterns/**"] },
+  "context": {
+    "prefix": "high-risk-ops",
+    "webhookParamName": "/high-risk-ops/wecom-webhook",
+    "enableAllRules": false,
+    "ignoreInvokedBy": "autoscaling.amazonaws.com",
+    "logRetentionDays": 30
+  }
+}

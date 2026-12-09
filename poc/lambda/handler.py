@@ -1,12 +1,13 @@
 """高危操作通知：EventBridge (AWS API Call via CloudTrail) -> 企业微信群机器人 Webhook.
 
-- Webhook URL 通过 Lambda 环境变量 WECOM_WEBHOOK_URL 传入
+- Webhook URL 通过环境变量 WECOM_WEBHOOK_URL 传入，或通过 WECOM_WEBHOOK_PARAM 指定 SSM SecureString 参数名
 - 新增场景：在 EVENT_CATALOG 中登记 eventName，并在 EventBridge 规则中加入对应 event pattern
 """
 
 import json
 import logging
 import os
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -29,8 +30,30 @@ EVENT_CATALOG = {
 }
 
 
+_webhook_cache = {"url": None, "expires": 0.0}
+WEBHOOK_CACHE_SECONDS = 300  # 轮换 SSM 参数后最多 5 分钟生效
+
+
+def _read_webhook_param(name):
+    import boto3  # Lambda 运行时自带；只在使用 SSM 参数时才导入
+
+    resp = boto3.client("ssm").get_parameter(Name=name, WithDecryption=True)
+    return resp["Parameter"]["Value"]
+
+
 def _get_webhook_url():
+    """Webhook 来源（优先级从高到低）：
+    1. 环境变量 WECOM_WEBHOOK_URL（POC 手动部署方式）
+    2. 环境变量 WECOM_WEBHOOK_PARAM 指向的 SSM SecureString（CDK 部署方式，模板中不含 URL）
+    """
     url = os.environ.get("WECOM_WEBHOOK_URL", "")
+    param = os.environ.get("WECOM_WEBHOOK_PARAM", "")
+    if not url and param:
+        now = time.monotonic()
+        if _webhook_cache["url"] is None or now >= _webhook_cache["expires"]:
+            _webhook_cache["url"] = _read_webhook_param(param)
+            _webhook_cache["expires"] = now + WEBHOOK_CACHE_SECONDS
+        url = _webhook_cache["url"]
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.hostname != ALLOWED_WEBHOOK_HOST:
         raise ValueError(f"环境变量 WECOM_WEBHOOK_URL 必须为 https://{ALLOWED_WEBHOOK_HOST}/...")

@@ -77,6 +77,26 @@ class HandlerTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 handler._get_webhook_url()
 
+    def test_webhook_from_ssm_param_cached(self):
+        good = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=from-ssm"
+        env = {"WECOM_WEBHOOK_URL": "", "WECOM_WEBHOOK_PARAM": "/high-risk-ops/wecom-webhook"}
+        handler._webhook_cache.update(url=None, expires=0.0)
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(handler, "_read_webhook_param", return_value=good) as read:
+            self.assertEqual(handler._get_webhook_url(), good)
+            self.assertEqual(handler._get_webhook_url(), good)
+            read.assert_called_once_with("/high-risk-ops/wecom-webhook")
+        handler._webhook_cache.update(url=None, expires=0.0)
+
+    def test_ssm_param_value_still_validated(self):
+        env = {"WECOM_WEBHOOK_URL": "", "WECOM_WEBHOOK_PARAM": "/p"}
+        handler._webhook_cache.update(url=None, expires=0.0)
+        with mock.patch.dict(os.environ, env), \
+                mock.patch.object(handler, "_read_webhook_param", return_value="https://evil.example.com/x"):
+            with self.assertRaises(ValueError):
+                handler._get_webhook_url()
+        handler._webhook_cache.update(url=None, expires=0.0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
