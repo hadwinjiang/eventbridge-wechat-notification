@@ -51,6 +51,7 @@ flowchart LR
 | [05-全量事件规则实施方案](docs/05-全量事件规则实施方案.md) | 方案 / 实施 | 25 条 event pattern、跨区域转发、Lambda 与脚本改造、分阶段上线 |
 | [06-全量部署实施手册](docs/06-全量部署实施手册.md) | **实施人员** | 全量规则 + 跨区域转发 + S3 数据事件的逐步部署、e2e 验证、验收、回滚 |
 | [cdk/README](cdk/README.md) | 实施人员 | CDK 部署：每个账号/区域一套规则 + 本区域 Lambda，所有区域同一模板 |
+| [07-CloudShell部署手册](docs/07-CloudShell部署手册.md) | **实施人员** | 在 AWS CloudShell 中 clone 项目，用 CDK 逐区域部署、验证、轮换 Webhook、删除 |
 
 ## 部署方式
 

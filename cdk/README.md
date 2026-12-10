@@ -23,6 +23,8 @@
 
 Lambda 代码和 pattern 与手动部署（`docs/03`、`docs/06`）共用仓库中的同一份文件。
 
+> 在 AWS CloudShell 中部署（无需本地环境）：见 [`docs/07-CloudShell部署手册`](../docs/07-CloudShell部署手册.md)。
+
 ---
 
 ## 前提
