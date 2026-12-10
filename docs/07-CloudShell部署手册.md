@@ -17,6 +17,8 @@
 CloudShell ── git clone ── npm ci ── 每个区域: ① 写 Webhook 参数 → ② cdk bootstrap → ③ cdk deploy → ④ 验证
 ```
 
+> **账号多、区域多时，推荐用 §11 的三个脚本**：在每个账号的 CloudShell 中执行一次，就能完成该账号所有区域的部署、重新部署或删除。§2~§9 的逐步命令用于首次验证和排查问题。
+
 ---
 
 ## 0. 实施信息登记
@@ -377,3 +379,126 @@ aws events list-rules --name-prefix high-risk-ops --query 'length(Rules)' --outp
 | `cdk deploy` 提示 feature flags 未配置 | 只是提示，不影响部署 |
 | IAM 告警收不到，安全组告警正常 | ① 没有部署 us-east-1；② CloudTrail 不是多区域 Trail |
 | 企微消息标题是英文 eventName，风险等级都是"高" | Lambda 还没完成 `docs/05` §5 的改造，不影响告警送达 |
+
+---
+
+## 11. 脚本方式（推荐用于批量部署）
+
+`cdk/scripts/` 下有三个脚本，每次在**一个账号**的 CloudShell 中运行，依次处理该账号的多个区域：
+
+| 脚本 | 用途 | 交互 |
+|---|---|---|
+| `deploy.sh` | 首次部署，或更换 Webhook 后重新部署 | 开头输入区域和 Webhook（**回显**），确认一次后自动执行到底 |
+| `redeploy.sh` | 增减规则、修改 pattern、更新 Lambda 代码后重新部署 | 自动找出已部署的区域，确认一次 |
+| `destroy.sh` | 全部删除 | 自动找出已部署的区域，**输入账号 ID** 确认 |
+
+共同特点：
+
+- 某个区域失败不影响其他区域，最后统一汇总；脚本可以重复执行，已成功的区域重跑只是更新（通常无变化）。
+- 每个区域的详细输出写入 `~/hro-logs/<时间>-<脚本名>/<区域>.log`，终端只显示进度和汇总。
+- 部署前自动运行模板测试和 pattern 校验，`manifest.json` 与规则文件不一致时直接停止，不会部署到任何区域。
+
+### 11.1 准备（每个账号的 CloudShell 一次）
+
+```bash
+cd ~
+git clone https://github.com/hadwinjiang/eventbridge-wechat-notification.git   # 已 clone 过则改为: cd ~/eventbridge-wechat-notification && git pull
+cd ~/eventbridge-wechat-notification/cdk
+```
+
+依赖不用手动安装，脚本会在需要时自动执行 `npm ci`。
+
+### 11.2 首次部署：deploy.sh
+
+```bash
+./scripts/deploy.sh us-east-1 eu-central-1 ap-southeast-1
+```
+
+不带区域参数时，脚本会列出本账号已启用的区域，并提示输入（默认 `us-east-1` + CloudShell 当前区域）。要全部启用 25 条规则，加 `--enable-all-rules`。
+
+执行过程：
+
+```
+==> 1/4 部署区域
+==> 2/4 企业微信 Webhook
+请输入企微群机器人 Webhook URL: https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxxxxxxx      ← 输入时回显
+==> 3/4 预检
+[ OK ] 多区域 Trail: arn:aws:cloudtrail:...
+
+即将执行:
+  账号        : 111122223333
+  调用身份    : arn:aws:sts::111122223333:assumed-role/...
+  Webhook     : https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxxxxxxx      ← 再次显示，核对
+  规则启用方式: 按 manifest（15 条启用，其余停用）
+  区域        :
+  us-east-1  新部署
+  eu-central-1  新部署
+  ap-southeast-1  更新（当前 CREATE_COMPLETE）
+请确认 Webhook 和区域无误，开始部署? [y/N] y                                   ← 唯一一次确认
+
+==> 4/4 部署
+[ OK ] 依赖就绪
+[ OK ] 模板测试与 pattern 校验通过（25 条规则）
+[INFO] [1/3] us-east-1: 部署中（约 3~5 分钟）
+[ OK ] [1/3] us-east-1: 规则 15/25 启用，Lambda Active，样例告警已发送（请在企微群确认）
+[INFO] [2/3] eu-central-1: 部署中（约 3~5 分钟）
+[ OK ] [2/3] eu-central-1: 规则 15/25 启用，Lambda Active
+...
+==> 汇总
+```
+
+每个区域执行：写入 Webhook 参数 → `cdk bootstrap` → `cdk deploy` → 检查规则数和 Lambda 状态。**只在第一个成功的区域发送一条样例告警**，避免几十个区域同时发送触发企微每分钟 20 条的限制（`SAMPLE_ALL_REGIONS=1` 改为每个区域都发送）。
+
+| 汇总结果 | 含义 / 处理 |
+|---|---|
+| `OK` | 部署成功 |
+| `FAIL ... 样例告警发送失败: errcode=93000` | 资源已部署，但 Webhook 无效。用正确的 Webhook 重新执行 `deploy.sh`（只会更新参数，Stack 无变化） |
+| `FAIL 部署失败，见 <日志>` | 查看日志末尾的错误，常见原因见 §4.3 的错误表；修正后重新执行，已成功的区域不受影响 |
+| `SKIP 存在手动部署的同名资源` | 该区域有按 `docs/03` / `docs/06` 手动部署的资源，先回滚 |
+
+> 部署时会在每个区域记录规则启用方式（SSM 参数 `/high-risk-ops/enable-all-rules`），`redeploy.sh` 按这个记录部署，"全部启用"的区域不会被改回默认。
+
+### 11.3 增减规则后重新部署：redeploy.sh
+
+规则的增删改都在仓库中完成：修改 `poc/event-patterns/rules/*.json`，或在 `manifest.json` 中增删规则、修改 `state`，然后提交。在每个账号的 CloudShell 中执行：
+
+```bash
+cd ~/eventbridge-wechat-notification/cdk
+./scripts/redeploy.sh --pull
+```
+
+- `--pull`：先 `git pull` 获取最新规则（本地有未提交修改时会停止）。
+- 不带区域参数时，自动扫描本账号所有已启用区域，找出已部署的 `HighRiskOps`；也可以指定区域：`./scripts/redeploy.sh --pull eu-central-1`。
+- 确认页会列出每个区域"当前启用数 → 更新后启用数"，核对无误后输入 `y`。
+- 要同时切换规则启用方式：`--enable-all-rules`（全部启用）或 `--default-rules`（按 manifest）。
+
+| 汇总结果 | 含义 |
+|---|---|
+| `OK 无变化` | 该区域的规则已经是最新的 |
+| `OK 已更新` | 已按新规则更新 |
+| `FAIL 部署完成但规则 16/25（预期 15/25）` | 有人在控制台或 CLI 手动启用/停用了规则（CloudFormation 漂移）。按 manifest 修正：要保留就改 `manifest.json`，不保留就在控制台改回，然后重新执行 |
+| `SKIP` | 该区域未部署，或缺少 Webhook 参数，用 `deploy.sh` 部署 |
+
+### 11.4 全部删除：destroy.sh
+
+```bash
+cd ~/eventbridge-wechat-notification/cdk
+./scripts/destroy.sh                 # 删除本账号所有区域
+./scripts/destroy.sh eu-west-1       # 只删除指定区域
+```
+
+脚本列出将删除的区域和资源，**输入账号 ID 确认**后，逐个区域删除 Stack（规则、Lambda、执行角色、日志组、DLQ）和两个 SSM 参数，并检查没有残留。不会删除 CloudTrail 和 CDK bootstrap 栈 `CDKToolkit`。
+
+### 11.5 批量自动化（可选）
+
+需要从其他工具驱动时，可以跳过交互：
+
+| 环境变量 | 适用脚本 | 作用 |
+|---|---|---|
+| `WECOM_WEBHOOK_URL=...` | deploy.sh | 不交互输入 Webhook |
+| `AUTO_APPROVE=1` | 全部 | 跳过确认 |
+| `CONFIRM_ACCOUNT_ID=<账号 ID>` | destroy.sh | 与 `AUTO_APPROVE=1` 一起使用，必须等于当前账号，防止删错账号 |
+| `SAMPLE_ALL_REGIONS=1` | deploy.sh | 每个区域都发送样例告警 |
+| `LOG_DIR=...` | 全部 | 自定义日志目录 |
+
+> 几百个账号时，每个账号都要打开一次 CloudShell。如果客户使用 AWS Organizations，后续可以改为 CloudFormation StackSets 统一下发（见 `docs/05` 的讨论），这三个脚本的检查逻辑可以沿用。
