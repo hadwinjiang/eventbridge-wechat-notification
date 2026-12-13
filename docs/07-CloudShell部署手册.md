@@ -7,7 +7,7 @@
 | 项目 | 内容 |
 |---|---|
 | 部署单元 | 一个账号的一个区域一套 Stack `HighRiskOps`；所有区域使用同一个模板 |
-| 每套包含 | 25 条 EventBridge 规则（默认 15 条启用）、Lambda `high-risk-ops-notifier`、执行角色、日志组、SQS DLQ |
+| 每套包含 | 25 条 EventBridge 规则（缺省全部启用）、Lambda `high-risk-ops-notifier`、执行角色、日志组、SQS DLQ |
 | Webhook | 本区域 SSM SecureString `/high-risk-ops/wecom-webhook`，不出现在模板中 |
 | 必须部署的区域 | **us-east-1**（IAM、CloudFront 事件只出现在这里）+ 所有在用区域 |
 | 预计耗时 | 首个区域约 15 分钟（含安装依赖）；之后每个区域约 5 分钟 |
@@ -28,7 +28,6 @@ CloudShell ── git clone ── npm ci ── 每个区域: ① 写 Webhook �
 | 实施日期 / 实施人 | |
 | AWS 账号 ID / 账号用途 | |
 | 部署区域 | us-east-1、 |
-| 是否全部启用规则 | 否（默认）/ 是（`-c enableAllRules=true`） |
 | 企微群名称 | （Webhook URL 本身不要写在这里） |
 
 ---
@@ -177,10 +176,10 @@ npx cdk deploy --require-approval never 2>&1 | tail -6
 Outputs:
 HighRiskOps.DlqUrl = https://sqs.<区域>.amazonaws.com/<账号>/high-risk-ops-notifier-dlq
 HighRiskOps.FunctionName = high-risk-ops-notifier
-HighRiskOps.Rules = 25 total, 15 enabled
+HighRiskOps.Rules = 25 total, 25 enabled
 ```
 
-> 要全部启用 25 条规则，改为 `npx cdk deploy -c enableAllRules=true --require-approval never`。启用前请阅读 `cdk/README.md`「启用全部规则」，尤其是"单次生效"的注意事项。
+> 25 条规则缺省全部启用（`manifest.json`）。要停用个别规则，见 `cdk/README.md`「规则启用状态」。
 
 | 错误 | 原因 / 处理 |
 |---|---|
@@ -204,8 +203,7 @@ aws lambda get-function-configuration --function-name high-risk-ops-notifier \
 预期：
 
 ```
-     10 DISABLED
-     15 ENABLED
+     25 ENABLED
 ["Active", "python3.13", ["IGNORE_INVOKED_BY", "LOG_LEVEL", "WECOM_WEBHOOK_PARAM"]]
 ```
 
@@ -319,7 +317,7 @@ done
 
 | # | 验收项 | 判定标准 | 区域 | 结果 |
 |---|---|---|---|---|
-| C1 | 部署 | §4.3 输出 `✅ HighRiskOps` 和 `25 total, 15 enabled`（或 `25 enabled`） | 每个区域 | ☐ |
+| C1 | 部署 | §4.3 输出 `✅ HighRiskOps` 和 `25 total, 25 enabled` | 每个区域 | ☐ |
 | C2 | 资源 | §5.1 规则状态和 Lambda 环境变量符合预期 | 每个区域 | ☐ |
 | C3 | Lambda → 企微 | §5.2 返回 `{"status": "sent"}`，企微收到样例告警 | 每个区域 | ☐ |
 | C4 | 区域服务告警 | §5.3 ① 安全组 3 条 | 每个区域 | ☐ |
@@ -335,7 +333,7 @@ done
 |---|---|
 | **轮换 Webhook** | 重新执行 §4.1（`--overwrite`），**5 分钟内生效**，不需要重新部署 |
 | **更新代码或规则** | `cd ~/eventbridge-wechat-notification && git pull && cd cdk && npm ci && npx cdk diff && npx cdk deploy` |
-| **启用全部规则** | `npx cdk deploy -c enableAllRules=true`（之后每次部署都要带这个参数，否则会改回默认；长期启用见 `cdk/README.md`） |
+| **启用 / 停用规则** | 改 `poc/event-patterns/manifest.json` 中的 `state` 后部署（见 `cdk/README.md`「规则启用状态」） |
 | **查看最近日志** | `aws logs tail /aws/lambda/high-risk-ops-notifier --since 30m --format short` |
 | **查看 DLQ** | `aws sqs get-queue-attributes --queue-url https://sqs.$AWS_REGION.amazonaws.com/$(aws sts get-caller-identity --query Account --output text)/high-risk-ops-notifier-dlq --attribute-names ApproximateNumberOfMessages` |
 
@@ -414,7 +412,7 @@ cd ~/eventbridge-wechat-notification/cdk
 ./scripts/deploy.sh us-east-1 eu-central-1 ap-southeast-1
 ```
 
-不带区域参数时，脚本会列出本账号已启用的区域，并提示输入（默认 `us-east-1` + CloudShell 当前区域）。要全部启用 25 条规则，加 `--enable-all-rules`。
+不带区域参数时，脚本会列出本账号已启用的区域，并提示输入（默认 `us-east-1` + CloudShell 当前区域）。25 条规则缺省全部启用（按 `manifest.json`），不需要加 `--enable-all-rules`。
 
 执行过程：
 
@@ -429,7 +427,7 @@ cd ~/eventbridge-wechat-notification/cdk
   账号        : 111122223333
   调用身份    : arn:aws:sts::111122223333:assumed-role/...
   Webhook     : https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxxxxxxx      ← 再次显示，核对
-  规则启用方式: 按 manifest（15 条启用，其余停用）
+  规则启用方式: 按 manifest（25 条启用）
   区域        :
   us-east-1  新部署
   eu-central-1  新部署

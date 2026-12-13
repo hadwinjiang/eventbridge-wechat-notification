@@ -15,7 +15,7 @@
 
 | 资源 | 名称 | 说明 |
 |---|---|---|
-| EventBridge 规则 ×25 | `high-risk-ops-<rule>` | pattern 来自 `poc/event-patterns/`，状态来自 `manifest.json`（15 条 ENABLED） |
+| EventBridge 规则 ×25 | `high-risk-ops-<rule>` | pattern 来自 `poc/event-patterns/`，状态来自 `manifest.json`（缺省 25 条全部 ENABLED） |
 | Lambda | `high-risk-ops-notifier` | 代码来自 `poc/lambda/handler.py`，Python 3.13 / arm64 |
 | IAM Role | CDK 自动命名 | 只能写自己的日志组、读 Webhook 参数、写 DLQ；没有托管策略 |
 | Log Group | `/aws/lambda/high-risk-ops-notifier` | 保留 30 天 |
@@ -84,7 +84,7 @@ npx cdk deploy
 ```
 HighRiskOps.DlqUrl = https://sqs.eu-central-1.amazonaws.com/<账号>/high-risk-ops-notifier-dlq
 HighRiskOps.FunctionName = high-risk-ops-notifier
-HighRiskOps.Rules = 25 total, 15 enabled
+HighRiskOps.Rules = 25 total, 25 enabled
 ```
 
 ### 多区域
@@ -109,7 +109,7 @@ done
 |---|---|---|
 | `prefix` | `high-risk-ops` | 资源名前缀 |
 | `webhookParamName` | `/high-risk-ops/wecom-webhook` | Webhook 所在的 SSM 参数名 |
-| `enableAllRules` | `false` | `true` 时忽略 manifest 中的状态，25 条全部启用（影响见 `docs/05` §3） |
+| `enableAllRules` | `false` | `true` 时忽略 manifest 中的状态，全部启用。manifest 已缺省全部启用，此参数仅在 manifest 中有规则被改回 `DISABLED` 时才有作用 |
 | `ignoreInvokedBy` | `autoscaling.amazonaws.com` | 不告警由这些服务代为发起的调用（逗号分隔） |
 | `logRetentionDays` | `30` | Lambda 日志保留天数（必须是 CloudWatch 支持的值） |
 
@@ -117,68 +117,36 @@ done
 
 ---
 
-## 启用全部规则（enableAllRules）
+## 规则启用状态
 
-默认部署时，25 条规则中有 10 条是 `DISABLED`（`manifest.json` 中 `state` 为 `DISABLED` 的规则），对应的场景还需要客户确认，或者要先满足前提条件：
+按客户要求，`manifest.json` 中 25 条规则**缺省全部 `ENABLED`**，`npx cdk deploy`、`deploy.sh`、`redeploy.sh` 以及手动部署（`docs/06`）都按 manifest 启用，不需要额外参数。
 
-| 默认停用的规则 | 原因 |
-|---|---|
-| `bandwidth`、`globalaccelerator` | "云上带宽扩缩容"口径待确认 |
-| `msk`、`mq` | 是否使用 MSK / Amazon MQ |
-| `bedrock`、`apigateway` | AI 网关的实现方式待确认 |
-| `autoscaling` | 风险低且噪声大（Cluster Autoscaler、Karpenter、EKS 节点组扩缩容都会触发） |
-| `guardduty-finding`、`securityhub-finding`、`config-noncompliant` | 需要先开启对应服务；开启后可能批量推送已有的发现 |
+以下 10 条规则原先因待确认事项或前提条件默认停用，现在也已启用；`manifest.json` 中的 `pending` / `prerequisite` 字段保留为备注：
 
-### 什么时候可以全部启用
+| 规则 | 备注 | 启用后的影响 |
+|---|---|---|
+| `bandwidth`、`globalaccelerator` | "云上带宽扩缩容"口径待确认 | 有 VPN / DX / GA 变更即告警 |
+| `msk`、`mq` | 是否使用 MSK / Amazon MQ | 服务未使用时无事件 |
+| `bedrock`、`apigateway` | AI 网关的实现方式待确认 | API Gateway 若 CI/CD 频繁发布，告警量较大 |
+| `autoscaling` | 风险低且噪声大 | Cluster Autoscaler、Karpenter、EKS 节点组扩缩容都会触发（`ignoreInvokedBy` 已排除 ASG 服务自身发起的调用） |
+| `guardduty-finding`、`securityhub-finding`、`config-noncompliant` | 需先开启对应服务 | 服务未开启时无事件；开启后可能批量推送已有的发现 |
 
-| 场景 | 建议 |
-|---|---|
-| 测试账号，或上述服务都没在用 | ✅ 可以全部启用：服务不存在就没有事件，规则不会触发，也不产生费用 |
-| 在用 API Gateway（CI/CD 频繁发布）、ASG / EKS 自动扩缩容、Security Hub、Config | ⚠️ 先评估告警量。企微机器人**每分钟最多 20 条**，超出的消息会发送失败，重试后进入 DLQ，真正的高危告警可能被淹没 |
+> ⚠️ 企微机器人**每分钟最多 20 条**，超出的消息会发送失败，重试后进入 DLQ。上线后先观察告警量，噪声大的规则按下文停用。
 
-### 方式一：部署时加参数（单次生效）
+### 停用 / 启用个别规则
 
-```bash
-export AWS_REGION=eu-central-1
-npx cdk diff   -c enableAllRules=true     # 预期：10 条规则的 State 从 DISABLED 变为 ENABLED，没有其他变化
-npx cdk deploy -c enableAllRules=true
-```
-
-预期输出：`HighRiskOps.Rules = 25 total, 25 enabled`
-
-> ⚠️ 这个参数**只对本次部署生效**。之后有人不带参数执行 `npx cdk deploy`（例如更新 Lambda 代码），这 10 条规则会被改回 `DISABLED`。要长期启用，用方式二或方式三。
-
-多区域：
+把 `poc/event-patterns/manifest.json` 中对应规则的 `state` 改为 `DISABLED`（或改回 `ENABLED`），提交后部署：
 
 ```bash
-for r in eu-central-1 us-east-1; do
-  AWS_REGION=$r npx cdk deploy -c enableAllRules=true --require-approval never
-done
-```
-
-### 方式二：写入 cdk.json（长期生效，所有部署都启用）
-
-把 `cdk.json` 中的 `"enableAllRules": false` 改为 `true`，然后正常部署：
-
-```bash
-npx cdk deploy
-```
-
-适合**所有账号都全部启用**的情况。这个改动要提交到 git，以免其他人部署时又改回默认值。
-
-### 方式三：逐条启用（推荐用于客户账号）
-
-客户确认某一项后，把 `poc/event-patterns/manifest.json` 中对应规则的 `state` 改为 `ENABLED`，提交后部署：
-
-```bash
-# 例：启用 msk
-jq '(.rules[] | select(.rule == "msk") | .state) = "ENABLED"' ../poc/event-patterns/manifest.json > /tmp/manifest.json \
+# 例：停用 autoscaling
+jq '(.rules[] | select(.rule == "autoscaling") | .state) = "DISABLED"' ../poc/event-patterns/manifest.json > /tmp/manifest.json \
   && mv /tmp/manifest.json ../poc/event-patterns/manifest.json
 npm test          # 第 1 条测试会按新的 manifest 检查规则状态
+npx cdk diff      # 预期：只有该规则的 State 变化
 npx cdk deploy
 ```
 
-`manifest.json` 同时用于手动部署（`docs/06`），两种方式保持一致。
+`enableAllRules`（`-c enableAllRules=true` / `deploy.sh --enable-all-rules`）保留用于兼容：为 `true` 时忽略 manifest 中的 `DISABLED`。在 manifest 已全部启用的情况下它没有效果；如果停用了个别规则，注意不要再带这个参数，否则会被重新启用。
 
 ### 验证
 
@@ -186,20 +154,16 @@ npx cdk deploy
 aws events list-rules --name-prefix high-risk-ops --query 'Rules[].State' --output text | tr '\t' '\n' | sort | uniq -c
 ```
 
-预期：全部启用时为 `25 ENABLED`；默认为 `10 DISABLED` 和 `15 ENABLED`。
+预期：`25 ENABLED`。
 
-### 不要在控制台或 CLI 直接启用
+### 不要在控制台或 CLI 直接启用 / 停用
 
-`aws events enable-rule` 或在控制台手动启用，会造成实际状态与模板不一致（CloudFormation 漂移）：
+`aws events enable-rule` / `disable-rule` 或在控制台手动修改，会造成实际状态与模板不一致（CloudFormation 漂移）：
 
 - `cdk diff` 只比较模板，**看不出**这种手动改动；需要用 CloudFormation 的漂移检测（`aws cloudformation detect-stack-drift --stack-name HighRiskOps`）才能发现。
-- 之后某次部署只要改到了这条规则（例如修改了它的 pattern），CloudFormation 就会把状态**重新设为模板中的值**，规则会在不知不觉中又被停用。
+- 之后某次部署只要改到了这条规则（例如修改了它的 pattern），CloudFormation 就会把状态**重新设为模板中的值**。
 
-所以启用或停用规则，一律通过上面三种方式修改。
-
-### 恢复默认
-
-去掉 `-c enableAllRules=true`（方式一），或把 `cdk.json` 改回 `false`（方式二），然后重新执行 `npx cdk deploy`。
+所以启用或停用规则，一律通过修改 `manifest.json` 完成。
 
 ---
 
@@ -229,7 +193,7 @@ cat /tmp/hro-out.json; echo
 |---|---|
 | 修改 Lambda 代码、增删规则、改 pattern | 改 `poc/` 下的文件 → `npm test` → `npx cdk deploy` |
 | 轮换 Webhook | 重新执行 ①（`--overwrite`），**5 分钟内生效**（Lambda 缓存 300 秒），不需要重新部署 |
-| 启用某条停用规则 | 改 `manifest.json` 中的 `state` 后部署；或部署时加 `-c enableAllRules=true` |
+| 启用 / 停用某条规则 | 改 `manifest.json` 中的 `state` 后部署 |
 
 ---
 

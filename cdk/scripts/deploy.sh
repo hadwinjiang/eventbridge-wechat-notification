@@ -93,7 +93,7 @@ cat <<EOF
   账号        : $ACCOUNT_ID
   调用身份    : $CALLER_ARN
   Webhook     : $WEBHOOK
-  规则启用方式: $( [[ "$ENABLE_ALL" == "true" ]] && echo "全部启用（$(expected_enabled true) 条）" || echo "按 manifest（$(expected_enabled false) 条启用，其余停用）")
+  规则启用方式: $( [[ "$ENABLE_ALL" == "true" ]] && echo "全部启用（$(expected_enabled true) 条）" || echo "按 manifest（$(expected_enabled false) 条启用）")
   区域        :
 ${PLAN}  每个区域会创建/更新: SSM 参数 ${PARAM_WEBHOOK}、${PARAM_ENABLE_ALL}，CDK bootstrap 栈，Stack ${STACK_NAME}
 EOF
