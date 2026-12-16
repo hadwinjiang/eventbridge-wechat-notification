@@ -52,6 +52,7 @@ flowchart LR
 | [06-全量部署实施手册](docs/06-全量部署实施手册.md) | **实施人员** | 全量规则 + 跨区域转发 + S3 数据事件的逐步部署、e2e 验证、验收、回滚 |
 | [cdk/README](cdk/README.md) | 实施人员 | CDK 部署：每个账号/区域一套规则 + 本区域 Lambda，所有区域同一模板 |
 | [07-CloudShell部署手册](docs/07-CloudShell部署手册.md) | **实施人员** | 在 AWS CloudShell 中 clone 项目，用 CDK 逐区域部署、验证、轮换 Webhook、删除 |
+| [08-多账号自助部署手册（环境变量凭证）](docs/08-多账号自助部署手册（环境变量凭证）.md) | **客户自助部署** | 在自己的机器上用每个账号的 AK/SK（环境变量），逐个账号执行 deploy.sh 部署 |
 
 ## 部署方式
 

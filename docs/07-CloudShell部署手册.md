@@ -499,4 +499,6 @@ cd ~/eventbridge-wechat-notification/cdk
 | `SAMPLE_ALL_REGIONS=1` | deploy.sh | 每个区域都发送样例告警 |
 | `LOG_DIR=...` | 全部 | 自定义日志目录 |
 
+> 不想逐个账号打开 CloudShell 时，可以在自己的机器上通过环境变量提供 AK/SK 切换账号，执行同样的三个脚本，见《[08-多账号自助部署手册（环境变量凭证）](08-多账号自助部署手册（环境变量凭证）.md)》。
+>
 > 几百个账号时，每个账号都要打开一次 CloudShell。如果客户使用 AWS Organizations，后续可以改为 CloudFormation StackSets 统一下发（见 `docs/05` 的讨论），这三个脚本的检查逻辑可以沿用。
