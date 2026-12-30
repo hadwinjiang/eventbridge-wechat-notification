@@ -12,6 +12,7 @@
 #
 # 可选环境变量:
 #   WECOM_WEBHOOK_URL=...   不交互输入 Webhook（仍会回显并确认）
+#   FLASHDUTY_URL=...       同时推送到 FlashDuty（AWS EventBridge 集成的推送地址）；不设置时交互询问，直接回车表示不新增
 #   AUTO_APPROVE=1          跳过确认（批量自动化时使用）
 #   SAMPLE_ALL_REGIONS=1    每个区域都发送样例告警（默认只在第一个成功的区域发送，避免触发企微每分钟 20 条的限制）
 
@@ -23,7 +24,7 @@ ARGS=()
 for a in "$@"; do
   case "$a" in
     --enable-all-rules) ENABLE_ALL=true ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     -*) die "未知参数: $a" ;;
     *) ARGS+=("$a") ;;
   esac
@@ -33,7 +34,7 @@ require_tools
 resolve_account
 
 # ---------------------------------------------------------------------------
-step "1/4 部署区域"
+step "1/5 部署区域"
 if [[ ${#ARGS[@]} -eq 0 ]]; then
   DEFAULT_REGIONS="us-east-1 ${AWS_REGION:-}"
   echo "本账号已启用的区域: $(enabled_regions)"
@@ -48,7 +49,7 @@ if [[ " $REGIONS " != *" us-east-1 "* ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-step "2/4 企业微信 Webhook"
+step "2/5 企业微信 Webhook"
 WEBHOOK="${WECOM_WEBHOOK_URL:-}"
 for attempt in 1 2 3; do
   [[ -z "$WEBHOOK" ]] && read -r -p "请输入企微群机器人 Webhook URL: " WEBHOOK
@@ -63,7 +64,29 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 printf '%s' "$WEBHOOK" > "$WORK_DIR/webhook"; chmod 600 "$WORK_DIR/webhook"
 
 # ---------------------------------------------------------------------------
-step "3/4 预检"
+step "3/5 FlashDuty（可选）"
+FD_URL="${FLASHDUTY_URL:-}"
+FD_KEY=""
+for attempt in 1 2 3; do
+  if [[ -z "$FD_URL" && -z "${FLASHDUTY_URL+x}" && "${AUTO_APPROVE:-0}" != "1" ]]; then
+    read -r -p "请输入 FlashDuty 推送地址（不使用 FlashDuty 直接回车）: " FD_URL
+  fi
+  FD_URL="$(printf '%s' "$FD_URL" | tr -d '[:space:]')"
+  [[ -z "$FD_URL" ]] && break
+  if [[ "$FD_URL" =~ $FLASHDUTY_RE ]]; then FD_KEY="${BASH_REMATCH[1]}"; break; fi
+  warn "格式不正确，应为 ${FLASHDUTY_ENDPOINT}?integration_key=...（协作空间 → 集成数据 → AWS EventBridge 集成的推送地址）"
+  [[ -n "${FLASHDUTY_URL:-}" ]] && die "环境变量 FLASHDUTY_URL 格式不正确"
+  FD_URL=""
+  [[ "$attempt" == "3" ]] && die "FlashDuty 地址输入错误 3 次，已退出"
+done
+if [[ -n "$FD_KEY" ]]; then
+  command -v curl >/dev/null 2>&1 || die "缺少命令: curl（发送 FlashDuty 样例事件用）"
+  printf '%s' "$FD_KEY" > "$WORK_DIR/fdkey"; chmod 600 "$WORK_DIR/fdkey"
+  printf 'url = "%s"\n' "$FD_URL" > "$WORK_DIR/fdcurl"; chmod 600 "$WORK_DIR/fdcurl"
+fi
+
+# ---------------------------------------------------------------------------
+step "4/5 预检"
 TRAIL_OK=""
 # get-trail-status 在 Trail 的主区域（HomeRegion）调用
 for t in $(aws cloudtrail describe-trails --region us-east-1 --include-shadow-trails \
@@ -85,6 +108,9 @@ for r in $REGIONS; do
   else
     PLAN="${PLAN}  ${r}  更新（当前 ${s}）"$'\n'
   fi
+  if [[ -z "$FD_KEY" && -n "$(flashduty_version "$r")" ]]; then
+    PLAN="${PLAN}      └ 已配置 FlashDuty，保持不变"$'\n'
+  fi
 done
 
 cat <<EOF
@@ -93,14 +119,15 @@ cat <<EOF
   账号        : $ACCOUNT_ID
   调用身份    : $CALLER_ARN
   Webhook     : $WEBHOOK
+  FlashDuty   : $( [[ -n "$FD_KEY" ]] && echo "$FD_URL" || echo "不新增（已配置的区域保持不变）")
   规则启用方式: $( [[ "$ENABLE_ALL" == "true" ]] && echo "全部启用（$(expected_enabled true) 条）" || echo "按 manifest（$(expected_enabled false) 条启用）")
   区域        :
-${PLAN}  每个区域会创建/更新: SSM 参数 ${PARAM_WEBHOOK}、${PARAM_ENABLE_ALL}，CDK bootstrap 栈，Stack ${STACK_NAME}
+${PLAN}  每个区域会创建/更新: SSM 参数 ${PARAM_WEBHOOK}、${PARAM_ENABLE_ALL}$( [[ -n "$FD_KEY" ]] && echo "、${PARAM_FLASHDUTY}")，CDK bootstrap 栈，Stack ${STACK_NAME}
 EOF
-confirm "请确认 Webhook 和区域无误，开始部署?" || die "已取消"
+confirm "请确认 Webhook$( [[ -n "$FD_KEY" ]] && echo "、FlashDuty") 和区域无误，开始部署?" || die "已取消"
 
 # ---------------------------------------------------------------------------
-step "4/4 部署（日志目录: ${LOG_DIR}）"
+step "5/5 部署（日志目录: ${LOG_DIR}）"
 ensure_deps
 run_tests
 
@@ -111,6 +138,13 @@ deploy_region() {   # 在子 shell 中执行，输出写入日志
     --value "file://$WORK_DIR/webhook" --overwrite --query Version --output text
   aws ssm put-parameter --region "$r" --name "$PARAM_ENABLE_ALL" --type String \
     --value "$ENABLE_ALL" --overwrite --query Version --output text
+  if [[ -n "$FD_KEY" ]]; then
+    # 值不变时不覆盖：版本号不变，Stack 中的 Connection 不会被无谓更新
+    if [[ "$(aws ssm get-parameter --region "$r" --name "$PARAM_FLASHDUTY" --query Parameter.Value --output text 2>/dev/null || true)" != "$FD_KEY" ]]; then
+      aws ssm put-parameter --region "$r" --name "$PARAM_FLASHDUTY" --type String \
+        --value "file://$WORK_DIR/fdkey" --overwrite --query Version --output text
+    fi
+  fi
   echo "== $(date -u +%H:%M:%SZ) cdk bootstrap"
   (cd "$CDK_DIR" && AWS_REGION="$r" AWS_DEFAULT_REGION="$r" npx cdk bootstrap "aws://$ACCOUNT_ID/$r")
   echo "== $(date -u +%H:%M:%SZ) cdk deploy"
@@ -130,7 +164,21 @@ sample_invoke() {   # sample_invoke <区域>：发送样例告警，成功返回
   return 1
 }
 
+flashduty_sample() {   # flashduty_sample <区域>：直接向 FlashDuty 推送一条样例事件（验证 integration_key），成功返回 0
+  local r=$1 code
+  sed -e "s/__ACCOUNT_ID__/${ACCOUNT_ID}/g" -e "s/__REGION__/${r}/g" \
+      -e "s/__EVENT_TIME__/$(date -u +%Y-%m-%dT%H:%M:%SZ)/g" -e "s/__EVENT_ID__/sample-$(date +%s)/g" \
+      "$REPO_DIR/poc/events/terminate-instances-sample.json" > "$WORK_DIR/fd-event.json"
+  # 推送地址含 integration_key，通过 curl 配置文件传入，不出现在进程参数中
+  code="$(curl -sS -o "$WORK_DIR/fd-out.json" -w '%{http_code}' --max-time 15 -K "$WORK_DIR/fdcurl" \
+    -X POST -H 'Content-Type: application/json' --data-binary "@$WORK_DIR/fd-event.json" 2>/dev/null || true)"
+  [[ "$code" == 2* ]] && return 0
+  FD_ERR="HTTP ${code:-000} $(head -c 120 "$WORK_DIR/fd-out.json" 2>/dev/null | tr -d '\n')"
+  return 1
+}
+
 SAMPLE_SENT=0
+FD_SAMPLE_SENT=0
 EXPECTED="$(expected_enabled "$ENABLE_ALL")"
 TOTAL="$(jq '.rules | length' "$MANIFEST")"
 i=0; n=$(echo "$REGIONS" | wc -w | tr -d ' ')
@@ -152,6 +200,21 @@ for r in $REGIONS; do
     add_result "$r" FAIL "部署完成但检查不符：规则 ${en}/${tot}（预期 ${EXPECTED}/${TOTAL}），Lambda ${state}"; continue
   fi
   note="规则 ${en}/${tot} 启用，Lambda Active"
+  if [[ -n "$(flashduty_version "$r")" ]]; then
+    read -r cs ds <<< "$(flashduty_state "$r")"
+    ft="$(rule_target_counts "$r" "api-destination/${PREFIX}-flashduty")"
+    if [[ "$cs" != "AUTHORIZED" || "$ds" != "ACTIVE" || "$ft" != "$TOTAL" ]]; then
+      add_result "$r" FAIL "${note}，但 FlashDuty 检查不符：Connection ${cs}，API destination ${ds}，规则目标 ${ft}/${TOTAL}"; continue
+    fi
+    note="${note}，FlashDuty 目标 ${ft}/${TOTAL}"
+    if [[ -n "$FD_KEY" && ( "$FD_SAMPLE_SENT" == "0" || "${SAMPLE_ALL_REGIONS:-0}" == "1" ) ]]; then
+      if flashduty_sample "$r"; then
+        FD_SAMPLE_SENT=1; note="${note}，FlashDuty 样例已推送"
+      else
+        add_result "$r" FAIL "${note}，但 FlashDuty 样例推送失败: $FD_ERR"; continue
+      fi
+    fi
+  fi
   if [[ "$SAMPLE_SENT" == "0" || "${SAMPLE_ALL_REGIONS:-0}" == "1" ]]; then
     if sample_invoke "$r"; then
       SAMPLE_SENT=1; note="${note}，样例告警已发送（请在企微群确认）"

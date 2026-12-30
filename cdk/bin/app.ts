@@ -22,4 +22,7 @@ new HighRiskOpsStack(app, 'HighRiskOps', {
   enableAllRules: String(ctx('enableAllRules')) === 'true',
   ignoreInvokedBy: ctx('ignoreInvokedBy'),
   logRetentionDays: Number(ctx('logRetentionDays')) as logs.RetentionDays,
+  flashdutyKeyVersion: ctx('flashdutyKeyVersion') !== undefined ? String(ctx('flashdutyKeyVersion')) : undefined,
+  flashdutyParamName: ctx('flashdutyParamName'),
+  flashdutyEndpoint: ctx('flashdutyEndpoint'),
 });

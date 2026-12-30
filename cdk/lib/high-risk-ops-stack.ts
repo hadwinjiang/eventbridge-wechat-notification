@@ -1,6 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { CfnOutput, Duration, RemovalPolicy, Stack, StackProps, Tags } from 'aws-cdk-lib';
+import {
+  CfnDynamicReference, CfnDynamicReferenceService, CfnOutput, Duration, RemovalPolicy, SecretValue, Stack, StackProps, Tags,
+} from 'aws-cdk-lib';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as iam from 'aws-cdk-lib/aws-iam';
@@ -49,10 +51,22 @@ export interface HighRiskOpsStackProps extends StackProps {
   /** 不通知由这些服务代为发起的调用（逗号分隔） */
   readonly ignoreInvokedBy: string;
   readonly logRetentionDays: logs.RetentionDays;
+  /**
+   * FlashDuty（可选）：integration_key 所在 SSM String 参数的版本号。
+   * 设置时，每条规则增加第二个目标：EventBridge API destination → FlashDuty（发送原始事件）。
+   * 参数值只以动态引用 {{resolve:ssm:...:版本}} 出现在模板中；带版本号，参数更新后重新部署即可生效。
+   */
+  readonly flashdutyKeyVersion?: string;
+  /** integration_key 所在的 SSM String 参数名，默认 /<prefix>/flashduty-integration-key */
+  readonly flashdutyParamName?: string;
+  /** FlashDuty 推送地址（不含 ?integration_key=） */
+  readonly flashdutyEndpoint?: string;
 }
 
+export const DEFAULT_FLASHDUTY_ENDPOINT = 'https://api.flashduty.com/event/push/alert/aws/eventbridge';
+
 /**
- * 一个账号 + 一个区域一套：25 条规则 → 本区域 Lambda → 企业微信；失败进入本区域 DLQ。
+ * 一个账号 + 一个区域一套：25 条规则 → 本区域 Lambda → 企业微信（可选同时 → API destination → FlashDuty）；失败进入本区域 DLQ。
  * 所有区域使用同一个模板：IAM / CloudFront 事件只出现在 us-east-1，
  * Global Accelerator 只出现在 us-west-2，其他区域的对应规则不会被触发，也不产生费用。
  */
@@ -134,6 +148,35 @@ export class HighRiskOpsStack extends Stack {
       onFailure: new destinations.SqsDestination(dlq),
     });
 
+    // FlashDuty（可选）：Connection（API Key = integration_key）+ API destination（推送地址?integration_key=...）
+    let flashduty: targets.ApiDestination | undefined;
+    if (props.flashdutyKeyVersion) {
+      if (!/^[0-9]+$/.test(props.flashdutyKeyVersion)) {
+        throw new Error(`flashdutyKeyVersion 必须是 SSM 参数版本号（数字），当前: ${props.flashdutyKeyVersion}`);
+      }
+      const paramName = props.flashdutyParamName ?? `/${prefix}/flashduty-integration-key`;
+      const keyRef = new CfnDynamicReference(CfnDynamicReferenceService.SSM, `${paramName}:${props.flashdutyKeyVersion}`);
+      const connection = new events.Connection(this, 'FlashdutyConnection', {
+        connectionName: `${prefix}-flashduty`,
+        description: 'FlashDuty AWS EventBridge integration',
+        authorization: events.Authorization.apiKey('Flashduty', SecretValue.cfnDynamicReference(keyRef)),
+      });
+      const destination = new events.ApiDestination(this, 'FlashdutyDestination', {
+        apiDestinationName: `${prefix}-flashduty`,
+        description: 'FlashDuty AWS EventBridge integration',
+        connection,
+        endpoint: `${props.flashdutyEndpoint ?? DEFAULT_FLASHDUTY_ENDPOINT}?integration_key=${keyRef.toString()}`,
+        httpMethod: events.HttpMethod.POST,
+        rateLimitPerSecond: 20,
+      });
+      // 不配置 Input transformer：FlashDuty 要求原始 EventBridge 事件
+      flashduty = new targets.ApiDestination(destination, {
+        deadLetterQueue: dlqRef,
+        retryAttempts: 4,
+        maxEventAge: Duration.hours(1),
+      });
+    }
+
     const manifest = loadManifest();
     let enabled = 0;
     for (const r of manifest) {
@@ -150,11 +193,13 @@ export class HighRiskOpsStack extends Stack {
         retryAttempts: 4,
         maxEventAge: Duration.hours(1),
       }));
+      if (flashduty) rule.addTarget(flashduty);
     }
 
     Tags.of(this).add('Project', prefix);
     new CfnOutput(this, 'FunctionName', { value: fn.functionName });
     new CfnOutput(this, 'DlqUrl', { value: dlq.queueUrl });
+    new CfnOutput(this, 'Flashduty', { value: flashduty ? `enabled (key version ${props.flashdutyKeyVersion})` : 'disabled' });
     new CfnOutput(this, 'Rules', { value: `${manifest.length} total, ${enabled} enabled` });
   }
 }

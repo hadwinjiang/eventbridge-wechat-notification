@@ -11,6 +11,7 @@
         │ 无法调用                 │ 重试 2 次仍失败
         └──────────────▶ SQS high-risk-ops-notifier-dlq ◀──┘
   Webhook：本区域 SSM SecureString /high-risk-ops/wecom-webhook（不进入模板）
+  可选：每条规则第二个目标 → API destination → FlashDuty（见「可选：同时推送到 FlashDuty」）
 ```
 
 | 资源 | 名称 | 说明 |
@@ -112,8 +113,43 @@ done
 | `enableAllRules` | `false` | `true` 时忽略 manifest 中的状态，全部启用。manifest 已缺省全部启用，此参数仅在 manifest 中有规则被改回 `DISABLED` 时才有作用 |
 | `ignoreInvokedBy` | `autoscaling.amazonaws.com` | 不告警由这些服务代为发起的调用（逗号分隔） |
 | `logRetentionDays` | `30` | Lambda 日志保留天数（必须是 CloudWatch 支持的值） |
+| `flashdutyKeyVersion` | 不设置 | 设置后同时推送到 FlashDuty，值为 SSM 参数 `/high-risk-ops/flashduty-integration-key` 的版本号，见下文 |
+| `flashdutyParamName` | `/<prefix>/flashduty-integration-key` | FlashDuty `integration_key` 所在的 SSM String 参数名 |
+| `flashdutyEndpoint` | `https://api.flashduty.com/event/push/alert/aws/eventbridge` | FlashDuty 推送地址（不含 `?integration_key=`） |
 
 例：`npx cdk deploy -c enableAllRules=true`
+
+---
+
+## 可选：同时推送到 FlashDuty
+
+给出 FlashDuty **AWS EventBridge 集成**的推送地址后，每个区域增加一个 Connection 和一个 API destination，25 条规则各增加第二个目标，同一个事件**同时发给企微（经 Lambda）和 FlashDuty（EventBridge 直接推送原始事件）**。
+
+```
+25 条规则 ─┬─▶ Lambda high-risk-ops-notifier ─▶ 企业微信
+           └─▶ API destination high-risk-ops-flashduty ─▶ FlashDuty（原始 EventBridge 事件，无 Input transformer）
+                 失败重试 4 次后进入同一个 DLQ
+```
+
+| 资源 | 名称 | 说明 |
+|---|---|---|
+| SSM String 参数 | `/high-risk-ops/flashduty-integration-key` | 推送地址中的 `integration_key`，部署前写入（`deploy.sh` 自动写入） |
+| EventBridge Connection | `high-risk-ops-flashduty` | API Key 认证，Key 名 `Flashduty`，值 = `integration_key`。EventBridge 自动把它存入 Secrets Manager（约 $0.40/月/区域） |
+| API destination | `high-risk-ops-flashduty` | `https://api.flashduty.com/event/push/alert/aws/eventbridge?integration_key=...`，POST，限速 20 次/秒 |
+| IAM Role | CDK 自动命名 | EventBridge 调用 API destination 用，只允许 `events:InvokeApiDestination` 到这一个 destination |
+
+启用方式：部署时加 `-c flashdutyKeyVersion=<参数版本号>`（脚本会自动读取版本号）。模板中只出现动态引用 `{{resolve:ssm:/high-risk-ops/flashduty-integration-key:<版本>}}`，不出现 key 本身；带版本号是为了参数更新后重新部署能生效。
+
+```bash
+read -r -p "FlashDuty integration_key: " FDK
+V=$(aws ssm put-parameter --name /high-risk-ops/flashduty-integration-key --type String --value "$FDK" --overwrite --query Version --output text); unset FDK
+npx cdk deploy -c flashdutyKeyVersion=$V
+```
+
+> - 使用 String 而不是 SecureString：CloudFormation 的 `ssm-secure` 动态引用不支持 EventBridge Connection。`integration_key` 本身也会出现在 API destination 的地址中（`describe-api-destination` 可见），它只能用于向该集成推送告警。
+> - `IGNORE_INVOKED_BY` 过滤只在 Lambda 中生效：AWS 服务代为发起的调用（例如 Auto Scaling 终止实例）企微不告警，但 FlashDuty 会收到。需要时在 FlashDuty 的告警处理中按 `detail` 过滤。
+> - FlashDuty 中告警标题为 `aws.<服务>::AWS API Call via CloudTrail`，`summary` 标签为 `<eventSource> <eventName>`，等级统一为 Warning，每个事件一条告警、不自动恢复。
+> - 停用 FlashDuty：删除 SSM 参数后重新部署（`aws ssm delete-parameter --name /high-risk-ops/flashduty-integration-key && npx cdk deploy`，或执行 `scripts/redeploy.sh`）。
 
 ---
 
@@ -202,6 +238,7 @@ cat /tmp/hro-out.json; echo
 ```bash
 npx cdk destroy                                   # 删除规则、Lambda、角色、日志组、DLQ（DLQ 中的消息一并删除）
 aws ssm delete-parameter --name /high-risk-ops/wecom-webhook
+aws ssm delete-parameter --name /high-risk-ops/flashduty-integration-key   # 配置过 FlashDuty 时
 ```
 
 CDK bootstrap 资源（`CDKToolkit` 栈）不会被删除；不再使用 CDK 时，按需单独删除。

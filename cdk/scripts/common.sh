@@ -11,6 +11,10 @@ FUNCTION_NAME="${PREFIX}-notifier"
 PARAM_WEBHOOK="/${PREFIX}/wecom-webhook"          # SecureString：企微 Webhook
 PARAM_ENABLE_ALL="/${PREFIX}/enable-all-rules"    # String：true / false，记录本区域的规则启用方式
 WEBHOOK_RE='^https://qyapi\.weixin\.qq\.com/cgi-bin/webhook/send\?key=[A-Za-z0-9-]+$'
+# FlashDuty（可选）：AWS EventBridge 集成的推送地址；integration_key 存入本区域 SSM String 参数
+PARAM_FLASHDUTY="/${PREFIX}/flashduty-integration-key"
+FLASHDUTY_ENDPOINT="https://api.flashduty.com/event/push/alert/aws/eventbridge"
+FLASHDUTY_RE='^https://api\.flashduty\.com/event/push/alert/aws/eventbridge\?integration_key=([A-Za-z0-9]+)$'
 
 LOG_DIR="${LOG_DIR:-$HOME/hro-logs/$(date +%Y%m%d-%H%M%S)-$(basename "$0" .sh)}"
 export AWS_PAGER=""
@@ -112,10 +116,35 @@ run_tests() {   # 模板测试 + pattern 本地校验：manifest 与规则文件
   ok "模板测试与 pattern 校验通过（$(jq '.rules | length' "$MANIFEST") 条规则）"
 }
 
-cdk_deploy() {   # cdk_deploy <区域> <true|false>
+flashduty_version() {   # flashduty_version <区域>：本区域 FlashDuty 参数的版本号，未配置时为空
+  aws ssm get-parameter --region "$1" --name "$PARAM_FLASHDUTY" --query Parameter.Version --output text 2>/dev/null || true
+}
+
+cdk_deploy() {   # cdk_deploy <区域> <true|false>：本区域有 FlashDuty 参数时，同时部署 FlashDuty 目标
   cd "$CDK_DIR"
+  local fd_args=() v
+  v="$(flashduty_version "$1")"
+  if [[ -n "$v" ]]; then
+    fd_args=(-c flashdutyKeyVersion="$v" -c flashdutyParamName="$PARAM_FLASHDUTY" -c flashdutyEndpoint="$FLASHDUTY_ENDPOINT")
+    echo "FlashDuty: 启用（参数 ${PARAM_FLASHDUTY} 版本 ${v}）"
+  else
+    echo "FlashDuty: 未配置"
+  fi
   AWS_REGION="$1" AWS_DEFAULT_REGION="$1" npx cdk deploy "$STACK_NAME" --require-approval never \
-    -c enableAllRules="$2" -c prefix="$PREFIX" -c webhookParamName="$PARAM_WEBHOOK"
+    -c enableAllRules="$2" -c prefix="$PREFIX" -c webhookParamName="$PARAM_WEBHOOK" ${fd_args[@]+"${fd_args[@]}"}
+}
+
+flashduty_state() {   # flashduty_state <区域>：输出 "<Connection 状态> <API destination 状态>"
+  echo "$(aws events describe-connection --region "$1" --name "${PREFIX}-flashduty" --query ConnectionState --output text 2>/dev/null || echo NONE)" \
+       "$(aws events describe-api-destination --region "$1" --name "${PREFIX}-flashduty" --query ApiDestinationState --output text 2>/dev/null || echo NONE)"
+}
+
+rule_target_counts() {   # rule_target_counts <区域> <目标 ID 子串>：有该目标的本前缀规则数
+  local r n=0
+  for r in $(aws events list-rules --region "$1" --name-prefix "$PREFIX" --query 'Rules[].Name' --output text); do
+    aws events list-targets-by-rule --region "$1" --rule "$r" --query 'Targets[].Arn' --output text | grep -q "$2" && n=$((n + 1))
+  done
+  echo "$n"
 }
 
 # 结果汇总：add_result <区域> <OK|FAIL|SKIP> <说明>

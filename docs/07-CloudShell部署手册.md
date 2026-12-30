@@ -386,7 +386,7 @@ aws events list-rules --name-prefix high-risk-ops --query 'length(Rules)' --outp
 
 | 脚本 | 用途 | 交互 |
 |---|---|---|
-| `deploy.sh` | 首次部署，或更换 Webhook 后重新部署 | 开头输入区域和 Webhook（**回显**），确认一次后自动执行到底 |
+| `deploy.sh` | 首次部署，或更换 Webhook / FlashDuty 地址后重新部署 | 开头输入区域、Webhook 和可选的 FlashDuty 地址（**回显**），确认一次后自动执行到底 |
 | `redeploy.sh` | 增减规则、修改 pattern、更新 Lambda 代码后重新部署 | 自动找出已部署的区域，确认一次 |
 | `destroy.sh` | 全部删除 | 自动找出已部署的区域，**输入账号 ID** 确认 |
 
@@ -417,16 +417,19 @@ cd ~/eventbridge-wechat-notification/cdk
 执行过程：
 
 ```
-==> 1/4 部署区域
-==> 2/4 企业微信 Webhook
+==> 1/5 部署区域
+==> 2/5 企业微信 Webhook
 请输入企微群机器人 Webhook URL: https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxxxxxxx      ← 输入时回显
-==> 3/4 预检
+==> 3/5 FlashDuty（可选）
+请输入 FlashDuty 推送地址（不使用 FlashDuty 直接回车）:                          ← 不用 FlashDuty 直接回车
+==> 4/5 预检
 [ OK ] 多区域 Trail: arn:aws:cloudtrail:...
 
 即将执行:
   账号        : 111122223333
   调用身份    : arn:aws:sts::111122223333:assumed-role/...
   Webhook     : https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxxxxxxx      ← 再次显示，核对
+  FlashDuty   : 不新增（已配置的区域保持不变）
   规则启用方式: 按 manifest（25 条启用）
   区域        :
   us-east-1  新部署
@@ -434,7 +437,7 @@ cd ~/eventbridge-wechat-notification/cdk
   ap-southeast-1  更新（当前 CREATE_COMPLETE）
 请确认 Webhook 和区域无误，开始部署? [y/N] y                                   ← 唯一一次确认
 
-==> 4/4 部署
+==> 5/5 部署
 [ OK ] 依赖就绪
 [ OK ] 模板测试与 pattern 校验通过（25 条规则）
 [INFO] [1/3] us-east-1: 部署中（约 3~5 分钟）
@@ -453,6 +456,13 @@ cd ~/eventbridge-wechat-notification/cdk
 | `FAIL ... 样例告警发送失败: errcode=93000` | 资源已部署，但 Webhook 无效。用正确的 Webhook 重新执行 `deploy.sh`（只会更新参数，Stack 无变化） |
 | `FAIL 部署失败，见 <日志>` | 查看日志末尾的错误，常见原因见 §4.3 的错误表；修正后重新执行，已成功的区域不受影响 |
 | `SKIP 存在手动部署的同名资源` | 该区域有按 `docs/03` / `docs/06` 手动部署的资源，先回滚 |
+
+**同时推送到 FlashDuty（可选）**：在 FlashDuty 协作空间 → 配置 → 集成数据 → 专属集成 → 新增 **AWS EventBridge** 集成，复制推送地址（`https://api.flashduty.com/event/push/alert/aws/eventbridge?integration_key=...`），在第 3 步粘贴。注意不是浏览器地址栏里的 `console.flashduty.com/...` 地址。每个区域会额外创建 Connection、API destination 和 SSM 参数 `/high-risk-ops/flashduty-integration-key`，25 条规则各增加一个 FlashDuty 目标，企微告警不受影响。部署后脚本检查 Connection 为 `AUTHORIZED`、API destination 为 `ACTIVE`、25 条规则都有 FlashDuty 目标，并在第一个成功的区域向 FlashDuty 直接推送一条样例事件（FlashDuty 中显示为 `aws.ec2::AWS API Call via CloudTrail`）。第 3 步直接回车时，已配置过 FlashDuty 的区域保持不变。设计和限制见 `cdk/README.md`「可选：同时推送到 FlashDuty」。
+
+| FlashDuty 相关结果 | 处理 |
+|---|---|
+| `FAIL ... FlashDuty 样例推送失败: HTTP 4xx` | 推送地址或 `integration_key` 不对，复制正确的推送地址后重新执行 `deploy.sh` |
+| `FAIL ... FlashDuty 检查不符：Connection DEAUTHORIZED` | Connection 认证失败，同上 |
 
 > 部署时会在每个区域记录规则启用方式（SSM 参数 `/high-risk-ops/enable-all-rules`），`redeploy.sh` 按这个记录部署，"全部启用"的区域不会被改回默认。
 
@@ -485,7 +495,7 @@ cd ~/eventbridge-wechat-notification/cdk
 ./scripts/destroy.sh eu-west-1       # 只删除指定区域
 ```
 
-脚本列出将删除的区域和资源，**输入账号 ID 确认**后，逐个区域删除 Stack（规则、Lambda、执行角色、日志组、DLQ）和两个 SSM 参数，并检查没有残留。不会删除 CloudTrail 和 CDK bootstrap 栈 `CDKToolkit`。
+脚本列出将删除的区域和资源，**输入账号 ID 确认**后，逐个区域删除 Stack（规则、Lambda、执行角色、日志组、DLQ，以及 FlashDuty Connection / API destination）和 SSM 参数，并检查没有残留。不会删除 CloudTrail 和 CDK bootstrap 栈 `CDKToolkit`。
 
 ### 11.5 批量自动化（可选）
 
@@ -494,6 +504,7 @@ cd ~/eventbridge-wechat-notification/cdk
 | 环境变量 | 适用脚本 | 作用 |
 |---|---|---|
 | `WECOM_WEBHOOK_URL=...` | deploy.sh | 不交互输入 Webhook |
+| `FLASHDUTY_URL=...` | deploy.sh | 不交互输入 FlashDuty 推送地址；设为空字符串（`FLASHDUTY_URL=`）表示不新增 |
 | `AUTO_APPROVE=1` | 全部 | 跳过确认 |
 | `CONFIRM_ACCOUNT_ID=<账号 ID>` | destroy.sh | 与 `AUTO_APPROVE=1` 一起使用，必须等于当前账号，防止删错账号 |
 | `SAMPLE_ALL_REGIONS=1` | deploy.sh | 每个区域都发送样例告警 |

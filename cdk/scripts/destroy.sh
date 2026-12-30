@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 全部删除：删除当前账号中的高危操作告警（Stack、Webhook 参数、规则启用方式参数）
+# 全部删除：删除当前账号中的高危操作告警（Stack、Webhook 参数、规则启用方式参数、FlashDuty 参数）
 #
 # 用法:
 #   ./scripts/destroy.sh               # 自动找出本账号所有已部署 HighRiskOps 的区域，全部删除
@@ -49,7 +49,7 @@ cat <<EOF
 EOF
 for r in $ALL_REGIONS; do
   if [[ " $REGIONS " == *" $r "* ]]; then
-    echo "  $r  Stack ${STACK_NAME}（25 条规则、Lambda、执行角色、日志组、DLQ）+ SSM 参数"
+    echo "  $r  Stack ${STACK_NAME}（25 条规则、Lambda、执行角色、日志组、DLQ，以及 FlashDuty Connection / API destination）+ SSM 参数"
   else
     echo "  $r  只有 SSM 参数（Stack 不存在）"
   fi
@@ -76,7 +76,7 @@ for r in $ALL_REGIONS; do
            aws cloudformation delete-stack --region "$r" --stack-name "$STACK_NAME"
            aws cloudformation wait stack-delete-complete --region "$r" --stack-name "$STACK_NAME"
          fi
-         for p in "$PARAM_WEBHOOK" "$PARAM_ENABLE_ALL"; do
+         for p in "$PARAM_WEBHOOK" "$PARAM_ENABLE_ALL" "$PARAM_FLASHDUTY"; do
            aws ssm delete-parameter --region "$r" --name "$p" 2>&1 | grep -v ParameterNotFound || true
          done ) >"$LOG" 2>&1; then
     tail -5 "$LOG" | sed 's/^/    /'

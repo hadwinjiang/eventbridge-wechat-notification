@@ -8,7 +8,7 @@
 #   ./scripts/redeploy.sh --enable-all-rules # 同时改为"全部启用"（并记录到各区域）
 #   ./scripts/redeploy.sh --default-rules    # 同时改回"按 manifest 启用"
 #
-# 不修改 Webhook（轮换 Webhook 用 deploy.sh，或直接覆盖 SSM 参数）。
+# 不修改 Webhook 和 FlashDuty 地址（用 deploy.sh 修改）。已配置 FlashDuty 的区域保持 FlashDuty 目标。
 # 每个区域沿用 deploy.sh 记录的规则启用方式（SSM 参数 /high-risk-ops/enable-all-rules），
 # 所以"全部启用"的区域不会被改回默认。
 #
@@ -64,7 +64,7 @@ for r in $REGIONS; do
   fi
   cur="$(get_enable_all "$r")"; new="${OVERRIDE:-$cur}"
   read -r en tot <<< "$(rule_counts "$r")"
-  PLAN="${PLAN}  ${r}  当前 ${s}，规则 ${en}/${tot} 启用 → 更新后 $(expected_enabled "$new")/${TOTAL} 启用（$( [[ "$new" == "true" ]] && echo 全部启用 || echo 按 manifest)）"$'\n'
+  PLAN="${PLAN}  ${r}  当前 ${s}，规则 ${en}/${tot} 启用 → 更新后 $(expected_enabled "$new")/${TOTAL} 启用（$( [[ "$new" == "true" ]] && echo 全部启用 || echo 按 manifest)），FlashDuty $( [[ -n "$(flashduty_version "$r")" ]] && echo 已配置 || echo 未配置)"$'\n'
 done
 
 cat <<EOF
@@ -99,6 +99,13 @@ for r in $REGIONS; do
   exp="$(expected_enabled "$new")"
   if [[ "$en" != "$exp" || "$tot" != "$TOTAL" ]]; then
     add_result "$r" FAIL "部署完成但规则 ${en}/${tot}（预期 ${exp}/${TOTAL}）"; continue
+  fi
+  if [[ -n "$(flashduty_version "$r")" ]]; then
+    read -r cs ds <<< "$(flashduty_state "$r")"
+    ft="$(rule_target_counts "$r" "api-destination/${PREFIX}-flashduty")"
+    if [[ "$cs" != "AUTHORIZED" || "$ds" != "ACTIVE" || "$ft" != "$TOTAL" ]]; then
+      add_result "$r" FAIL "FlashDuty 检查不符：Connection ${cs}，API destination ${ds}，规则目标 ${ft}/${TOTAL}"; continue
+    fi
   fi
   if grep -q 'no changes' "$LOG"; then note="无变化，规则 ${en}/${tot} 启用"; else note="已更新，规则 ${en}/${tot} 启用"; fi
   ok "[$i/$n] $r: $note"; add_result "$r" OK "$note"
