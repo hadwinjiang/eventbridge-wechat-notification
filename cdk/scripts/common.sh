@@ -11,6 +11,7 @@ FUNCTION_NAME="${PREFIX}-notifier"
 PARAM_WEBHOOK="/${PREFIX}/wecom-webhook"          # SecureString：企微 Webhook
 PARAM_ENABLE_ALL="/${PREFIX}/enable-all-rules"    # String：true / false，记录本区域的规则启用方式
 WEBHOOK_RE='^https://qyapi\.weixin\.qq\.com/cgi-bin/webhook/send\?key=[A-Za-z0-9-]+$'
+DUMMY_WEBHOOK="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=dummy"   # 暂无企微群时的占位地址，Lambda 不发送
 # FlashDuty（可选）：AWS EventBridge 集成的推送地址；integration_key 存入本区域 SSM String 参数
 PARAM_FLASHDUTY="/${PREFIX}/flashduty-integration-key"
 FLASHDUTY_ENDPOINT="https://api.flashduty.com/event/push/alert/aws/eventbridge"

@@ -72,6 +72,15 @@ class HandlerTest(unittest.TestCase):
         self.assertIn("另有 180 个", md)
         self.assertLessEqual(len(md.encode()), handler.MAX_MARKDOWN_BYTES)
 
+    def test_dummy_webhook_skips_post(self):
+        dummy = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=dummy"
+        with mock.patch.dict(os.environ, {"WECOM_WEBHOOK_URL": dummy}), \
+                mock.patch("urllib.request.urlopen") as m:
+            out = handler.lambda_handler(sample_event(), None)
+        self.assertEqual(out["status"], "skipped")
+        self.assertEqual(out["reason"], "dummy webhook")
+        m.assert_not_called()
+
     def test_reject_non_wecom_url(self):
         with mock.patch.dict(os.environ, {"WECOM_WEBHOOK_URL": "https://evil.example.com/hook"}):
             with self.assertRaises(ValueError):

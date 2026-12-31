@@ -457,6 +457,8 @@ cd ~/eventbridge-wechat-notification/cdk
 | `FAIL 部署失败，见 <日志>` | 查看日志末尾的错误，常见原因见 §4.3 的错误表；修正后重新执行，已成功的区域不受影响 |
 | `SKIP 存在手动部署的同名资源` | 该区域有按 `docs/03` / `docs/06` 手动部署的资源，先回滚 |
 
+> 暂时没有企微群（例如只先测试 FlashDuty）时，企微 Webhook 输入占位地址 `https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=dummy`：Lambda 不发送企微、只记录日志，不进入 DLQ，汇总显示"企微为占位地址"。以后用真实 Webhook 重新执行 `deploy.sh` 即可（5 分钟内生效）。
+
 **同时推送到 FlashDuty（可选）**：在 FlashDuty 协作空间 → 配置 → 集成数据 → 专属集成 → 新增 **AWS EventBridge** 集成，复制推送地址（`https://api.flashduty.com/event/push/alert/aws/eventbridge?integration_key=...`），在第 3 步粘贴。注意不是浏览器地址栏里的 `console.flashduty.com/...` 地址。每个区域会额外创建 Connection、API destination 和 SSM 参数 `/high-risk-ops/flashduty-integration-key`，25 条规则各增加一个 FlashDuty 目标，企微告警不受影响。部署后脚本检查 Connection 为 `AUTHORIZED`、API destination 为 `ACTIVE`、25 条规则都有 FlashDuty 目标，并在第一个成功的区域向 FlashDuty 直接推送一条样例事件（FlashDuty 中显示为 `aws.ec2::AWS API Call via CloudTrail`）。第 3 步直接回车时，已配置过 FlashDuty 的区域保持不变。设计和限制见 `cdk/README.md`「可选：同时推送到 FlashDuty」。
 
 | FlashDuty 相关结果 | 处理 |

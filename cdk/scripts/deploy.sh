@@ -52,10 +52,16 @@ fi
 step "2/5 企业微信 Webhook"
 WEBHOOK="${WECOM_WEBHOOK_URL:-}"
 for attempt in 1 2 3; do
-  [[ -z "$WEBHOOK" ]] && read -r -p "请输入企微群机器人 Webhook URL: " WEBHOOK
+  [[ -z "$WEBHOOK" ]] && read -r -p "请输入企微群机器人 Webhook URL（FlashDuty 地址在下一步输入；暂无企微群可输入 ${DUMMY_WEBHOOK}）: " WEBHOOK
   WEBHOOK="$(printf '%s' "$WEBHOOK" | tr -d '[:space:]')"
   [[ "$WEBHOOK" =~ $WEBHOOK_RE ]] && break
-  warn "格式不正确，应为 https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."
+  if [[ "$WEBHOOK" == *flashduty* ]]; then
+    warn "这是 FlashDuty 地址，请在下一步（3/5 FlashDuty）输入。这里需要企微群机器人 Webhook（https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...）"
+  elif [[ -z "$WEBHOOK" ]]; then
+    warn "企微 Webhook 必填（群设置 → 群机器人 → 添加 → 复制地址）。暂时没有企微群时，可输入占位地址 ${DUMMY_WEBHOOK}（不发送企微，以后用真实 Webhook 重新执行 deploy.sh 即可）"
+  else
+    warn "格式不正确，应为 https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."
+  fi
   WEBHOOK=""
   [[ "$attempt" == "3" ]] && die "Webhook 输入错误 3 次，已退出"
 done
@@ -118,7 +124,7 @@ cat <<EOF
 即将执行:
   账号        : $ACCOUNT_ID
   调用身份    : $CALLER_ARN
-  Webhook     : $WEBHOOK
+  Webhook     : $WEBHOOK$( [[ "$WEBHOOK" == "$DUMMY_WEBHOOK" ]] && echo "（占位，不发送企微）")
   FlashDuty   : $( [[ -n "$FD_KEY" ]] && echo "$FD_URL" || echo "不新增（已配置的区域保持不变）")
   规则启用方式: $( [[ "$ENABLE_ALL" == "true" ]] && echo "全部启用（$(expected_enabled true) 条）" || echo "按 manifest（$(expected_enabled false) 条启用）")
   区域        :
@@ -215,7 +221,9 @@ for r in $REGIONS; do
       fi
     fi
   fi
-  if [[ "$SAMPLE_SENT" == "0" || "${SAMPLE_ALL_REGIONS:-0}" == "1" ]]; then
+  if [[ "$WEBHOOK" == "$DUMMY_WEBHOOK" ]]; then
+    note="${note}，企微为占位地址（未发送企微样例）"
+  elif [[ "$SAMPLE_SENT" == "0" || "${SAMPLE_ALL_REGIONS:-0}" == "1" ]]; then
     if sample_invoke "$r"; then
       SAMPLE_SENT=1; note="${note}，样例告警已发送（请在企微群确认）"
     else

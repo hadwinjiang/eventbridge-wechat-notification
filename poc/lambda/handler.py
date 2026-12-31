@@ -20,6 +20,8 @@ IGNORE_INVOKED_BY = {
     s.strip() for s in os.environ.get("IGNORE_INVOKED_BY", "").split(",") if s.strip()
 }
 ALLOWED_WEBHOOK_HOST = "qyapi.weixin.qq.com"
+# 暂时没有企微群时使用的占位 Webhook（key=dummy）：不发送企微，只记录日志（例如只用 FlashDuty 时）
+DUMMY_WEBHOOK_KEY = "dummy"
 MAX_MARKDOWN_BYTES = 4096  # 企微 markdown 消息上限
 HTTP_TIMEOUT_SECONDS = 5
 BJT = timezone(timedelta(hours=8))
@@ -173,6 +175,11 @@ def lambda_handler(event, context):
     if invoked_by in IGNORE_INVOKED_BY:
         logger.info("skip service-invoked call (%s): %s", invoked_by, summary)
         return {"status": "skipped", "reason": f"invokedBy={invoked_by}"}
+
+    url = _get_webhook_url()
+    if urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("key") == [DUMMY_WEBHOOK_KEY]:
+        logger.info("skip wecom (dummy webhook): %s", summary)
+        return {"status": "skipped", "reason": "dummy webhook", **summary}
 
     _post_wecom(build_markdown(event))
     logger.info("notified: %s", summary)
